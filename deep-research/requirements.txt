@@ -1,0 +1,3 @@
+# 本项目依赖同仓库的 agent-framework（纯标准库）。
+# 运行前请把 agent-framework 加入 PYTHONPATH，或执行：pip install -e ../agent-framework
+# 项目自身无第三方依赖（搜索用 Wikipedia API + urllib）。

@@ -1,0 +1,3 @@
+# 本框架纯 Python 标准库实现，无需任何第三方依赖。
+# 若偏好用 openai / requests SDK 替代内置的 urllib 客户端，可自行安装。
+
