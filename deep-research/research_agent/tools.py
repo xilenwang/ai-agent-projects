@@ -101,8 +101,16 @@ class MockSearch:
         return (self.pages.get(title, "") or "")[:max_chars]
 
 
+def _validate_http_url(url: str) -> None:
+    """抓取前校验 URL 协议，避免 file:// 等非 HTTP URL。"""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme.lower() not in ("http", "https") or not parts.netloc:
+        raise ValueError(f"仅支持 http/https URL: {url!r}")
+
+
 def fetch_text(url: str, max_chars: int = 4000) -> str:
     """通用网页正文抓取（简单版：去脚本/样式/标签）。"""
+    _validate_http_url(url)
     req = urllib.request.Request(url, headers=_UA)
     with urllib.request.urlopen(req, timeout=20) as resp:
         html = resp.read().decode("utf-8", "replace")
@@ -112,13 +120,16 @@ def fetch_text(url: str, max_chars: int = 4000) -> str:
     return text.strip()[:max_chars]
 
 
-def build_research_tools(search_backend) -> ToolRegistry:
+def build_research_tools(search_backend, config=None) -> ToolRegistry:
     """把搜索 / 抓取 / 结构化提交注册成 LLM 可调用的工具。"""
     reg = ToolRegistry()
+    default_k = getattr(config, "sources_per_query", 3)
+    default_chars = getattr(config, "page_chars", 4000)
 
     def web_search(args: dict, **_) -> str:
         """工具实现：调用搜索后端并 JSON 序列化结果。"""
-        results = search_backend.search(args.get("query", ""), int(args.get("k", 3)))
+        k = max(1, int(args.get("k", default_k)))
+        results = search_backend.search(args.get("query", ""), k)
         return json.dumps([r.to_dict() for r in results], ensure_ascii=False)
 
     def fetch_page(args: dict, **_) -> str:
@@ -126,10 +137,10 @@ def build_research_tools(search_backend) -> ToolRegistry:
         url = args.get("url", "")
         title = args.get("title", "")
         if hasattr(search_backend, "extract"):
-            text = search_backend.extract(title or url, max_chars=4000)
+            text = search_backend.extract(title or url, max_chars=default_chars)
             if text:
                 return text
-        return fetch_text(url, max_chars=4000)
+        return fetch_text(url, max_chars=default_chars)
 
     def submit_findings(args: dict, **_) -> str:
         """工具实现：记录提交的结论数量；结构化数据由 Researcher 捕获。"""

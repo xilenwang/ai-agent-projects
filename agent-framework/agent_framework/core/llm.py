@@ -16,7 +16,11 @@ from ..config import LLMConfig
 
 
 class LLMError(RuntimeError):
-    """调用云端模型失败时抛出。"""
+    """调用云端模型失败时抛出。retryable 表示是否值得自动重试。"""
+
+    def __init__(self, message: str, *, retryable: bool = True):
+        super().__init__(message)
+        self.retryable = retryable
 
 
 class LLMClient:
@@ -26,11 +30,8 @@ class LLMClient:
         """保存模型配置。"""
         self.config = config
 
-    def chat(self, messages: list[dict], tools: list[dict] | None = None) -> dict:
-        """发送一轮对话，返回 {'content': str, 'tool_calls': [...]}。
-
-        tool_calls 的每个元素形如 {'id','name','arguments'}。
-        """
+    def _chat_once(self, messages: list[dict], tools: list[dict] | None = None) -> dict:
+        """发送一次请求并解析响应；不做重试。"""
         payload: dict[str, Any] = {
             "model": self.config.model,
             "messages": messages,
@@ -56,9 +57,15 @@ class LLMClient:
                 data = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", "replace")
-            raise LLMError(f"HTTP {exc.code}: {body}") from exc
+            # 4xx（除限流 429）通常是请求本身有问题，不重试；5xx/429 可重试。
+            retryable = exc.code == 429 or 500 <= exc.code < 600
+            raise LLMError(f"HTTP {exc.code}: {body}", retryable=retryable) from exc
         except urllib.error.URLError as exc:
-            raise LLMError(f"网络错误: {exc.reason}") from exc
+            raise LLMError(f"网络错误: {exc.reason}", retryable=True) from exc
+        except TimeoutError as exc:
+            raise LLMError("请求超时", retryable=True) from exc
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise LLMError(f"响应不是合法 JSON: {exc}", retryable=True) from exc
 
         try:
             msg = data["choices"][0]["message"]
@@ -77,7 +84,34 @@ class LLMClient:
             tool_calls.append(
                 {"id": tc.get("id"), "name": fn.get("name"), "arguments": arguments}
             )
-        return {"content": content, "tool_calls": tool_calls}
+        usage = data.get("usage") or {}
+        usage = {
+            "prompt_tokens": int(usage.get("prompt_tokens") or 0),
+            "completion_tokens": int(usage.get("completion_tokens") or 0),
+            "total_tokens": int(usage.get("total_tokens") or 0),
+        }
+        return {"content": content, "tool_calls": tool_calls, "usage": usage}
+
+    def chat(self, messages: list[dict], tools: list[dict] | None = None) -> dict:
+        """发送一轮对话，返回 {'content': str, 'tool_calls': [...], 'usage': {...}}。
+
+        tool_calls 的每个元素形如 {'id','name','arguments'}；对可重试错误按
+        LLMConfig.max_retries / retry_backoff_seconds 做指数退避重试。
+        """
+        attempts = 1 + max(0, int(getattr(self.config, "max_retries", 0)))
+        last_error: LLMError | None = None
+        for attempt in range(attempts):
+            try:
+                return self._chat_once(messages, tools)
+            except LLMError as exc:
+                last_error = exc
+                if not exc.retryable or attempt >= attempts - 1:
+                    raise
+                backoff = float(getattr(self.config, "retry_backoff_seconds", 0.0))
+                if backoff > 0:
+                    time.sleep(backoff * (2 ** attempt))
+        assert last_error is not None
+        raise last_error
 
 
 class MockLLM:
@@ -98,10 +132,17 @@ class MockLLM:
         if self._delay > 0:
             time.sleep(self._delay)
         if self._i >= len(self._script):
-            return {"content": "(mock) 没有更多脚本响应", "tool_calls": []}
+            return {"content": "(mock) 没有更多脚本响应", "tool_calls": [],
+                    "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}}
         item = self._script[self._i]
         self._i += 1
+        usage = item.get("usage") or {}
         return {
             "content": item.get("content", ""),
             "tool_calls": item.get("tool_calls", []),
+            "usage": {
+                "prompt_tokens": int(usage.get("prompt_tokens") or 0),
+                "completion_tokens": int(usage.get("completion_tokens") or 0),
+                "total_tokens": int(usage.get("total_tokens") or 0),
+            },
         }

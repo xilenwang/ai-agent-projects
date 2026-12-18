@@ -4,6 +4,8 @@
 
 纯 Python 标准库实现，**无需安装任何第三方依赖**，接 DeepSeek / OpenAI / Qwen 等任意 OpenAI 兼容 API。
 
+附带本地 MCP stdio 客户端、运行追踪/指标、LLM/反思/SOP 三种规划策略，以及标准库单元测试。
+
 ## 架构
 
 ```
@@ -32,6 +34,7 @@
 agent-framework/
 ├── demo.py                       # 可运行的示例入口
 ├── requirements.txt
+├── tests/                        # 标准库 unittest 单元测试
 ├── docs/
 │   └── architecture.md           # 架构设计文档（大框架蓝图）
 └── agent_framework/
@@ -77,6 +80,8 @@ python demo.py --dashboard
 | `LLM_BASE_URL` | OpenAI 兼容端点 | `https://api.deepseek.com` |
 | `LLM_API_KEY` | 密钥 | 空 |
 | `LLM_MODEL` | 模型名 | `deepseek-chat` |
+| `LLM_MAX_RETRIES` | 网络/5xx/429 重试次数 | `1` |
+| `LLM_RETRY_BACKOFF_SECONDS` | 重试退避基数（秒，指数增长） | `0.5` |
 
 ## 三种人机协作
 
@@ -108,22 +113,52 @@ result = fw.run("写一篇……")
 
 换规划器 / 调度器 / 智能体 = 改 `FrameworkConfig` 或 `Registry.register(...)`，无需改动框架代码。
 
+## 可观测性
+
+`Framework` 默认创建 `tracer` 与 `metrics`，`Agent` 会记录每次 LLM/工具调用的 Span、耗时与 token 用量：
+
+```python
+result = fw.run("分析某个问题")
+print(fw.metrics.to_dict())          # LLM/tool 次数、token、按 agent 明细
+fw.tracer.export_json("trace.json")  # 可选：导出完整 Span 追踪
+```
+
+也可以通过 `FrameworkConfig(tracer=..., metrics=...)` 传入外部收集器。`shared_tools` 现在会合并进每个智能体的工具集；`human_approval` 仍通过控制面阻塞等待审批。
+
 ## 如何扩展
 
 - **加一个智能体**：往 `agents` 列表加一个 `AgentSpec(...)`，规划器会自动拿到它的角色/能力描述。
 - **加一个工具**：在 `tools/registry.py` 里定义 schema + 函数，注册进 `build_registry`。
+- **接 MCP**：用 `MCPClient([命令, ...], registry).connect()` 启动本地 MCP server，自动注册其 `tools/list` 工具。
 - **换调度器 / 规划器**：改 `FrameworkConfig` 的 `scheduler_type` / `planner_type`，或 `Registry.register(...)` 新增组件。
 - **换场景**：改 `demo.py` 里的 `TASK`、`PLAN` 和智能体阵容即可。
 - **加记忆**：`Agent.memory` 已预留 `history` / `notes`，可扩展为长期向量记忆。
+
+## 规划策略
+
+- `LLMPlanner`（默认）：一次 LLM 规划 + JSON 解析重试 + 顺序回退。
+- `ReflectPlanner`：先生成初始计划，再让模型审阅依赖与分工并返回修订计划。
+- `SopPlanner`：按预定义 SOP 模板做确定性规划，不依赖 LLM，适合稳定可复现的流程。
+
+通过 `FrameworkConfig(planner_type="reflect")` 或 `planner_type="sop"` 切换；SOP 模式需要传 `planner_kwargs={"sop": ...}`。
+
+## 测试
+
+```bash
+cd agent-framework
+python -m unittest discover -s tests -v
+```
+
+测试覆盖 LLM 配置/重试、智能体工具循环、Span/指标、计划校验、DAG 并行与环检测、审批控制面、工具安全、MCP stdio 客户端、重试策略、LLM/反思/SOP 规划器。
 
 ## 下一步路线图
 
 - [x] 依赖图（DAG）并行执行 + 环检测
 - [x] 规划器花名册携带角色 / 能力描述
 - [x] JSON 解析失败重试
+- [x] 追踪与 token / 成本指标
+- [x] SOP 模板规划 + 反思重规划
+- [x] 本地 MCP stdio 客户端
 - [ ] 长期记忆 + 向量检索
-- [ ] 追踪与 token / 成本指标
-- [ ] MCP 工具接入
-- [ ] 反思重规划 / 递归分解（新规划策略）
+- [ ] 递归分解（RecursivePlanner）
 - [ ] 多用户看板 + 审批历史
-

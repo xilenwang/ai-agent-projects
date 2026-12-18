@@ -17,11 +17,17 @@ class ToolRegistry:
 
     def register(self, name: str, schema: dict, func: Callable) -> None:
         """注册工具：name=函数名，schema=OpenAI function schema，func=实际执行函数。"""
+        if not name:
+            raise ValueError("工具名不能为空")
         self._tools[name] = {"schema": schema, "func": func}
 
     def schemas(self) -> list[dict]:
         """返回所有工具的 schema 列表，供 LLM function calling 使用。"""
         return [t["schema"] for t in self._tools.values()]
+
+    def names(self) -> list[str]:
+        """返回已注册工具名（便于诊断与测试）。"""
+        return list(self._tools)
 
     def execute(self, name: str, arguments: dict, *, agent=None, control=None) -> str:
         """按名字执行工具；统一返回 JSON 字符串，异常会转成错误 JSON。"""
@@ -133,9 +139,9 @@ def write_file(arguments: dict, **_: Any) -> str:
     """把文本写入当前工作目录内的文件，并限制路径防止越权写入。"""
     path = arguments.get("path", "output.txt")
     content = arguments.get("content", "")
-    base = os.path.abspath(os.getcwd())
-    full = os.path.abspath(path)
-    if not (full == base or full.startswith(base + os.sep)):
+    base = os.path.realpath(os.getcwd())
+    full = os.path.realpath(os.path.join(base, path))
+    if os.path.commonpath([base, full]) != base:
         raise ValueError("不允许写出当前工作目录")
     os.makedirs(os.path.dirname(full) or ".", exist_ok=True)
     with open(full, "w", encoding="utf-8") as fh:
@@ -153,6 +159,9 @@ _BUILTIN = {
 def build_registry(*names: str) -> ToolRegistry:
     """按名字构建一个工具注册表，例如 build_registry('calculator','human_approval')。"""
     reg = ToolRegistry()
+    unknown = [name for name in names if name not in _BUILTIN]
+    if unknown:
+        raise KeyError(f"未知内置工具: {unknown}，可用: {sorted(_BUILTIN)}")
     for name in names:
         if name in _BUILTIN:
             schema, func = _BUILTIN[name]

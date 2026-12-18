@@ -248,6 +248,8 @@ def main():
         print("\n=== 最终结果 ===")
         for k, v in results_holder.items():
             print(f"[{k}] {v}")
+    print("\n=== 运行指标 ===")
+    print(json.dumps(fw.metrics.to_dict(), ensure_ascii=False, indent=2))
     print("\n=== 事件日志 ===")
     for l in control.snapshot()["log"]:
         print(f"[{l['ts']}] {l['source']}: {l['message']}")

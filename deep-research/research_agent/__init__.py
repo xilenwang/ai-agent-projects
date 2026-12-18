@@ -11,7 +11,15 @@ _PARENT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "a
 if _PARENT not in sys.path:
     sys.path.insert(0, _PARENT)
 
-from .models import Citation, Claim, Finding, Report, Section  # noqa: E402
+from .models import Citation, Claim, Finding, Report, Section, normalize_url  # noqa: E402
 from .workflow import ResearchWorkflow  # noqa: E402
 
-__all__ = ["Citation", "Claim", "Finding", "Report", "Section", "ResearchWorkflow"]
+__all__ = [
+    "Citation",
+    "Claim",
+    "Finding",
+    "Report",
+    "Section",
+    "normalize_url",
+    "ResearchWorkflow",
+]

@@ -13,5 +13,6 @@ class ResearchConfig:
     max_retries: int = 2          # JSON 解析失败重试次数
     sources_per_query: int = 3    # 每个搜索词返回的结果数
     page_chars: int = 4000        # 抓取网页截断长度
+    researcher_max_steps: int = 12  # 单个调研员的最大工具循环步数
     search_langs: list[str] = field(default_factory=lambda: ["en", "zh"])  # Wikipedia 语种
     output_dir: str = "output"

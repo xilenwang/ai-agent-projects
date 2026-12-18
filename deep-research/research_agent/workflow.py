@@ -30,7 +30,7 @@ class ResearchWorkflow:
         self.decomposer = Decomposer(d_llm, self.config.max_questions, self.config.max_retries)
         self.synthesizer = Synthesizer(s_llm, self.config.max_retries)
         self.researcher_llm_factory = researcher_llm_factory or (lambda idx, q: llm)
-        self.tools = build_research_tools(search_backend)
+        self.tools = build_research_tools(search_backend, config=self.config)
 
     def run(self, topic: str) -> Report:
         """运行完整流程，返回结构化报告。"""
@@ -45,10 +45,13 @@ class ResearchWorkflow:
             futures = {ex.submit(self._research_one, i, q): i for i, q in enumerate(questions)}
             for fut in as_completed(futures):
                 i = futures[fut]
-                indexed[i] = fut.result()
+                try:
+                    indexed[i] = fut.result()
+                except Exception as exc:  # noqa: BLE001
+                    raise RuntimeError(f"子问题「{questions[i]}」调研失败: {exc}") from exc
         return [indexed[i] for i in sorted(indexed)]
 
     def _research_one(self, idx: int, question: str) -> Finding:
         """为单个子问题创建调研员并执行。"""
         rllm = self.researcher_llm_factory(idx, question)
-        return Researcher(rllm, self.tools, max_steps=12).run(question)
+        return Researcher(rllm, self.tools, max_steps=self.config.researcher_max_steps).run(question)

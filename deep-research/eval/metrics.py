@@ -6,6 +6,16 @@ import json
 from research_agent.models import Report
 
 
+def _strip_fence(text: str) -> str:
+    """去掉 LLM 输出可能带有的 Markdown 代码围栏。"""
+    raw = (text or "").strip()
+    if raw.startswith("```"):
+        raw = raw.strip("`")
+        if raw.startswith("json"):
+            raw = raw[4:]
+    return raw.strip()
+
+
 def citation_coverage(report: Report) -> dict:
     """有引用的结论占比（无需 LLM，衡量溯源完整度）。"""
     claims = [c for s in report.sections for c in s.claims]
@@ -31,10 +41,12 @@ def judge_coverage(report: Report, facts: list[str], llm) -> float:
         + "\n".join(f"{i + 1}. {f}" for i, f in enumerate(facts))
     )
     try:
-        raw = llm.chat([{"role": "user", "content": prompt}])["content"]
-        raw = raw.strip().strip("`")
+        raw = llm.chat([{"role": "user", "content": prompt}]).get("content", "")
+        raw = _strip_fence(raw)
         arr = json.loads(raw)
-        return sum(int(x) for x in arr) / len(facts)
+        if not isinstance(arr, list) or len(arr) != len(facts):
+            return 0.0
+        return sum(1 for x in arr if str(x).strip() in ("1", "true", "True")) / len(facts)
     except Exception:  # noqa: BLE001
         return 0.0
 
@@ -49,8 +61,8 @@ def judge_faithfulness(report: Report, llm) -> float:
         refs = " ".join(ci.snippet for ci in c.citations if ci.snippet)
         prompt = f"结论：{c.text}\n引用片段：{refs}\n该结论是否被引用片段支撑？只输出 1(是) 或 0(否)。"
         try:
-            raw = llm.chat([{"role": "user", "content": prompt}])["content"].strip()
-            scores.append(1 if "1" in raw else 0)
+            raw = (llm.chat([{"role": "user", "content": prompt}]).get("content") or "").strip()
+            scores.append(1 if raw.startswith("1") else 0)
         except Exception:  # noqa: BLE001
             scores.append(0)
     return sum(scores) / len(scores)

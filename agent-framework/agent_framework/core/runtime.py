@@ -9,7 +9,10 @@ from dataclasses import dataclass, field
 
 from ..execution.scheduler import DAGScheduler, SequentialScheduler
 from ..hitl.control import ControlPlane
+from ..observability.metrics import RunMetrics
+from ..observability.trace import Tracer
 from ..planning.llm_planner import LLMPlanner
+from ..planning.strategies import ReflectPlanner, SopPlanner
 from ..tools.registry import build_registry
 from .agent import Agent
 from .orchestrator import Orchestrator
@@ -19,6 +22,8 @@ from .spec import AgentSpec
 # 可替换组件注册表：升级 = 在此 register 新组件，或在 config 里换一个 type 名字。
 PLANNERS = Registry()
 PLANNERS.register("llm", LLMPlanner)
+PLANNERS.register("reflect", ReflectPlanner)
+PLANNERS.register("sop", SopPlanner)
 
 SCHEDULERS = Registry()
 SCHEDULERS.register("sequential", SequentialScheduler)
@@ -36,6 +41,8 @@ class FrameworkConfig:
     scheduler_type: str = "sequential"
     planner_kwargs: dict = field(default_factory=dict)
     scheduler_kwargs: dict = field(default_factory=dict)
+    tracer: object | None = None
+    metrics: object | None = None
 
 
 class Framework:
@@ -45,6 +52,8 @@ class Framework:
         """根据配置装配控制面、智能体、规划器、调度器与编排器。"""
         self.config = config
         self.control = ControlPlane()
+        self.tracer = config.tracer or Tracer()
+        self.metrics = config.metrics or RunMetrics()
         self.tool_registry = build_registry(*config.shared_tools)
         self.agents = {s.name: self._build_agent(s) for s in config.agents}
         self.planner = PLANNERS.create(
@@ -64,7 +73,8 @@ class Framework:
 
     def _build_agent(self, spec: AgentSpec) -> Agent:
         """把 AgentSpec 实例化为运行时 Agent，并按需构建其私有工具集。"""
-        tools = build_registry(*spec.tools)
+        tool_names = list(dict.fromkeys([*self.config.shared_tools, *spec.tools]))
+        tools = build_registry(*tool_names)
         return Agent(
             spec.name,
             spec.role,
@@ -73,6 +83,8 @@ class Framework:
             tools,
             self.control,
             spec.max_steps,
+            tracer=self.tracer,
+            metrics=self.metrics,
         )
 
     def _llm_for(self, spec: AgentSpec):

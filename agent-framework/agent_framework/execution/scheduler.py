@@ -4,7 +4,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Protocol
 
-from ..planning.base import Step
+from ..planning.base import Step, validate_plan
 from .retry import RetryPolicy, run_with_retry
 
 
@@ -46,6 +46,8 @@ class SequentialScheduler:
 
     def run(self, steps: list[Step], task: str) -> dict[str, str]:
         """按计划顺序执行所有步骤，返回 {step_id: 文本结果}。"""
+        if not validate_plan(steps):
+            raise ValueError("计划无效（重复 id / 缺少依赖 / 环）")
         results: dict[str, str] = {}
         for step in steps:
             results[step.id] = self._run_step(step, results, task)
@@ -83,6 +85,8 @@ class DAGScheduler:
 
     def run(self, steps: list[Step], task: str) -> dict[str, str]:
         """按依赖分层执行：每一轮只运行依赖已完成的节点，同层节点并行执行。"""
+        if not validate_plan(steps):
+            raise ValueError("计划无效（重复 id / 缺少依赖 / 环）")
         by_id = {s.id: s for s in steps}
         results: dict[str, str] = {}
         remaining = set(by_id)

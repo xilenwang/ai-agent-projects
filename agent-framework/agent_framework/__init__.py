@@ -27,9 +27,10 @@ from .execution import (
 )
 from .hitl import ControlPlane
 from .memory import Memory
-from .planning import LLMPlanner, Planner, Step, validate_plan
+from .observability import RunMetrics, Span, Tracer
+from .planning import LLMPlanner, Planner, ReflectPlanner, SopPlanner, Step, parse_plan, validate_plan
 from .serve import DashboardServer
-from .tools import ToolRegistry, build_registry
+from .tools import MCPClient, MCPError, ToolRegistry, build_registry
 
 __all__ = [
     "Agent",
@@ -49,11 +50,19 @@ __all__ = [
     "run_with_retry",
     "ControlPlane",
     "Memory",
+    "RunMetrics",
+    "Span",
+    "Tracer",
     "LLMPlanner",
     "Planner",
+    "ReflectPlanner",
+    "SopPlanner",
     "Step",
+    "parse_plan",
     "validate_plan",
     "DashboardServer",
+    "MCPClient",
+    "MCPError",
     "ToolRegistry",
     "build_registry",
 ]

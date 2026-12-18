@@ -16,6 +16,9 @@
 - 声明式 `AgentSpec` + `Registry`，规划器、调度器等组件可按名字替换
 - 人机协作控制面：审批闸门、实时介入、改派指令
 - 零依赖 Web 看板，可直接在浏览器查看智能体状态和事件日志
+- 运行追踪与指标：LLM/工具 Span、token 用量与按智能体统计
+- 可插拔规划：LLM 规划、反思审阅、SOP 模板规划
+- 本地 MCP stdio 客户端，可把外部 MCP server 的工具注册进工具层
 
 ```bash
 cd agent-framework
@@ -38,6 +41,8 @@ python demo.py --dashboard
 - 引用溯源：通过 JSON Schema 要求每条结论附来源 URL 与原文片段，报告自动生成编号引用表
 - 评测：引用覆盖率、事实覆盖率、忠实度（反幻觉），支持多次运行取平均
 - 中英文 Wikipedia 搜索后端；mock 模式可无密钥、无网络验证全链路
+- 来源门禁：引用 URL 必须来自本轮搜索/抓取接触过的来源；综合员不能新增来源
+- 结构化 JSON 报告输出（`--json`）
 
 ```bash
 cd deep-research
@@ -60,6 +65,15 @@ python eval/run_eval.py --runs 2 --save
 - 两个项目均只使用 Python 标准库；真实运行需要可访问的 OpenAI 兼容 LLM API
 - 无需 `pip install`
 
+## 测试
+
+```bash
+cd agent-framework && python -m unittest discover -s tests -v
+cd ../deep-research && python -m unittest discover -s tests -v
+```
+
+当前测试覆盖 LLM 重试/配置、智能体循环、Span/指标、计划校验、DAG 并行/环检测、审批控制面、工具安全、MCP stdio 客户端、规划器、来源过滤、mock 工作流和评测指标。
+
 ## 结构
 
 ```
@@ -76,3 +90,4 @@ python eval/run_eval.py --runs 2 --save
 
 - 框架设计：[`agent-framework/docs/architecture.md`](agent-framework/docs/architecture.md)
 - 深度调研设计与评测：[`deep-research/README.md`](deep-research/README.md)
+- 测试：两个项目均提供 `tests/`，使用标准库 `unittest`，无需安装测试依赖。

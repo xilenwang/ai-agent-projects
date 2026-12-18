@@ -3,14 +3,14 @@ from __future__ import annotations
 
 import json
 
-from .models import Finding, Report
+from .models import Finding, Report, normalize_url
 
 
 def chat_json(llm, messages: list[dict], max_retries: int = 2):
     """调用 LLM 并解析 JSON；解析失败把错误回传重试，仍失败返回 None。"""
     for attempt in range(max_retries + 1):
         resp = llm.chat(messages)
-        raw = resp["content"].strip()
+        raw = (resp.get("content") or "").strip()
         text = raw
         # 模型可能仍会用 Markdown 代码围栏包住 JSON，先剥离再解析。
         if text.startswith("```"):
@@ -86,6 +86,7 @@ class Researcher:
         ]
         tool_rounds = 0
         nudged = False
+        allowed_urls: set[str] = set()
         for _ in range(self.max_steps):
             # 到预算上限后强制提醒提交，避免陷入无限搜索
             if tool_rounds >= 4 and not nudged:
@@ -116,8 +117,25 @@ class Researcher:
             tool_rounds += 1
             for tc in tcs:
                 if tc["name"] == "submit_findings":
-                    return Finding.from_submission(question, tc["arguments"])
+                    finding = Finding.from_submission(question, tc["arguments"])
+                    # 只允许引用本轮真正通过 web_search / fetch_page 接触到的来源，
+                    # 防止模型凭空写出 URL。
+                    finding.sources = sorted(allowed_urls)
+                    return finding.filter_citations(allowed_urls)
                 result = self.tools.execute(tc["name"], tc["arguments"])
+                if tc["name"] == "web_search":
+                    try:
+                        rows = json.loads(result)
+                        if isinstance(rows, list):
+                            for row in rows:
+                                if isinstance(row, dict) and row.get("url"):
+                                    allowed_urls.add(normalize_url(str(row["url"])))
+                    except (TypeError, ValueError):
+                        pass
+                elif tc["name"] == "fetch_page":
+                    url = tc["arguments"].get("url")
+                    if url:
+                        allowed_urls.add(normalize_url(str(url)))
                 messages.append(
                     {
                         "role": "tool",
@@ -155,5 +173,16 @@ class Synthesizer:
         ]
         data = chat_json(self.llm, messages, self.max_retries)
         if isinstance(data, dict):
-            return Report.from_dict(data)
+            report = Report.from_dict(data)
+            # 综合员只能在调研员已收集到的来源中选引用；过滤掉新增 URL。
+            allowed_urls = {
+                normalize_url(url)
+                for finding in findings
+                for url in (
+                    list(finding.sources)
+                    + [citation.url for claim in finding.claims for citation in claim.citations]
+                )
+                if normalize_url(url)
+            }
+            return report.filter_citations(allowed_urls)
         return Report(title=topic)

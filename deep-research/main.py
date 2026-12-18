@@ -78,11 +78,19 @@ def make_mock_researcher_llm(question: str) -> MockLLM:
 def build_mock_workflow() -> ResearchWorkflow:
     """构造无密钥/无网络的 mock 工作流，用于验证完整链路。"""
     search = MockSearch(
-        results={q: [SearchResult("Multi-agent system",
-                                  "https://en.wikipedia.org/wiki/Multi-agent_system",
-                                  "A multi-agent system is a computerized system...")]
+        results={q: [
+                    SearchResult("Multi-agent system",
+                                 "https://en.wikipedia.org/wiki/Multi-agent_system",
+                                 "A multi-agent system is a computerized system..."),
+                    SearchResult("Agent communication language",
+                                 "https://en.wikipedia.org/wiki/Agent_communication_language",
+                                 "Agent communication languages enable agents to exchange messages."),
+                ]
                  for q in MOCK_QUESTIONS},
-        pages={"Multi-agent system": "A multi-agent system is a computerized system composed of multiple interacting intelligent agents."},
+        pages={
+            "Multi-agent system": "A multi-agent system is a computerized system composed of multiple interacting intelligent agents.",
+            "Agent communication language": "Agent communication languages enable agents to exchange messages.",
+        },
     )
     return ResearchWorkflow(
         search,
@@ -123,6 +131,7 @@ def main():
     ap.add_argument("--questions", type=int, default=3)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--output", default="output")
+    ap.add_argument("--json", action="store_true", help="同时保存结构化报告 JSON")
     args = ap.parse_args()
 
     wf = build_mock_workflow() if args.mock else build_real_workflow(args)
@@ -139,10 +148,19 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{slugify(args.topic)}.md"
     path.write_text(md, encoding="utf-8")
+    json_path = None
+    if args.json:
+        json_path = out_dir / f"{slugify(args.topic)}.json"
+        json_path.write_text(report.to_json(), encoding="utf-8")
 
     print(md)
-    print(f"\n统计: {report.claim_count()} 条结论 / {report.citation_count()} 处引用 / 耗时 {elapsed:.2f}s")
+    print(
+        f"\n统计: {report.claim_count()} 条结论 / {report.citation_count()} 处引用 / "
+        f"{report.source_count()} 个来源 / 耗时 {elapsed:.2f}s"
+    )
     print(f"报告已保存: {path}")
+    if json_path:
+        print(f"JSON 已保存: {json_path}")
 
 
 if __name__ == "__main__":

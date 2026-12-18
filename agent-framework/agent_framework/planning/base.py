@@ -1,6 +1,7 @@
 """规划层的公共数据结构与接口。"""
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -61,10 +62,12 @@ def has_cycle(steps: list[Step]) -> bool:
 
 
 def validate_plan(steps: list[Step]) -> bool:
-    """校验计划是否合法：非空、id/agent 非空、依赖指向存在、无环。"""
+    """校验计划是否合法：非空、id 唯一、id/agent 非空、依赖存在、无环。"""
     if not steps:
         return False
     ids = {s.id for s in steps}
+    if len(ids) != len(steps):
+        return False
     if any(not s.id or not s.agent for s in steps):
         return False
     if any(not set(s.depends_on) <= ids for s in steps):
@@ -72,6 +75,20 @@ def validate_plan(steps: list[Step]) -> bool:
     if has_cycle(steps):
         return False
     return True
+
+
+def parse_plan(raw: str) -> list[Step] | None:
+    """从模型文本中解析计划；支持 Markdown 代码围栏，并校验计划合法性。"""
+    try:
+        text = raw.strip()
+        if text.startswith("```"):
+            text = text.strip("`")
+            if text.startswith("json"):
+                text = text[4:]
+        steps = [Step.from_dict(d) for d in json.loads(text)]
+        return steps if validate_plan(steps) else None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 class Planner(Protocol):

@@ -1,0 +1,50 @@
+{
+  "title": "多智能体协作：概念、协议与应用",
+  "sections": [
+    {
+      "heading": "基本概念",
+      "claims": [
+        {
+          "text": "多智能体系统由多个相互交互的自治智能体组成，通过协作完成单个智能体难以完成的任务。",
+          "citations": [
+            {
+              "url": "https://en.wikipedia.org/wiki/Multi-agent_system",
+              "title": "Multi-agent system",
+              "snippet": "A multi-agent system is a computerized system composed of multiple interacting intelligent agents."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "协作协议",
+      "claims": [
+        {
+          "text": "MCP 用于连接智能体与工具，A2A 用于智能体之间的通信与协作。",
+          "citations": [
+            {
+              "url": "https://en.wikipedia.org/wiki/Agent_communication_language",
+              "title": "Agent communication language",
+              "snippet": "Agent communication languages enable agents to exchange messages."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "落地应用",
+      "claims": [
+        {
+          "text": "多智能体协作已应用于软件工程、机器人、调度等领域。",
+          "citations": [
+            {
+              "url": "https://en.wikipedia.org/wiki/Multi-agent_system",
+              "title": "Multi-agent system",
+              "snippet": "Applications include robotics, software engineering and scheduling."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

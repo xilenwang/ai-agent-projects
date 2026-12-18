@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from .base import Step, validate_plan
+from .base import Step, parse_plan
 
 
 class LLMPlanner:
@@ -33,16 +33,7 @@ class LLMPlanner:
 
     def _parse(self, raw: str) -> list[Step] | None:
         """去掉 Markdown 代码围栏后解析 JSON，并校验计划是否合法；失败返回 None。"""
-        try:
-            text = raw.strip()
-            if text.startswith("```"):
-                text = text.strip("`")
-                if text.startswith("json"):
-                    text = text[4:]
-            steps = [Step.from_dict(d) for d in json.loads(text)]
-            return steps if validate_plan(steps) else None
-        except Exception:  # noqa: BLE001
-            return None
+        return parse_plan(raw)
 
     def plan(self, task: str) -> list[Step]:
         """生成执行计划；解析失败时把错误反馈给模型重试，最终回退为顺序执行。"""
